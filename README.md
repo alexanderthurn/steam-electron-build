@@ -410,6 +410,29 @@ The game reads pads through the browser Gamepad API; Steam Input translates any 
   field (`rect` = its `getBoundingClientRect()`); false where Steam won't show one.
 - `steam.isSteamDeck()`, `steam.isBigPicture()`.
 
+### Steam Input API
+
+For a game that reads controllers through Steam's actions (trackpads, gyro, back grips, Steam's
+glyphs and per-game bindings):
+
+```js
+await steam.input.init({
+    manifest: vdfText,              // the game_actions .vdf (written to userData, handed to Steam)
+    actionSet: 'Play',
+    digital: ['select', 'cancel'],  // Button actions
+    analog: ['cursor', 'cursor_pad', 'zoom_in'], // StickPadGyro / AnalogTrigger actions
+});
+const s = await steam.input.poll(); // per frame
+// s.controllers — how many Steam handles; s.digital.select — pressed on any of them;
+// s.analog.cursor — {x, y} of the stick pushed furthest; s.deltas.cursor_pad — mouse-like
+// movement summed since the last poll
+steam.input.haptic('right', 0.3);   // a tick
+steam.input.bindingPanel();         // Steam's bindings overlay
+```
+
+The controller does nothing for the game until a binding for those actions exists (made in
+Steam's configurator and published as the game's official configuration).
+
 ## Steam Deck notes
 
 The Linux build runs inside the Steam Linux Runtime. The runtime applies the required Electron switches (`no-sandbox`, `no-zygote`, `in-process-gpu`, `disable-dev-shm-usage`) and prepends the bundled `libsteam_api.so` to `LD_LIBRARY_PATH` before `steamworks.js` loads. These look arbitrary but each one fixes a real Steam Deck failure — they're the main reason this package exists.

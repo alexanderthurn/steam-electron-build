@@ -39,6 +39,16 @@ export const steam = {
     /** Steam's controller configurator for this game; false outside Steam */
     openControllerConfig: () => window.steam?.openControllerConfig?.() ?? Promise.resolve(false),
     /**
+     * Steam Input API: read controllers through actions (see README "Controllers").
+     * input.init({ manifest, actionSet, digital, analog }) → bool; input.poll() → state or null.
+     */
+    input: {
+        init:         (opts) => window.steam?.inputInit?.(opts) ?? Promise.resolve(false),
+        poll:         () => window.steam?.inputPoll?.() ?? Promise.resolve(null),
+        haptic:       (side, intensity) => window.steam?.inputHaptic?.(side, intensity) ?? Promise.resolve(),
+        bindingPanel: () => window.steam?.inputBindingPanel?.() ?? Promise.resolve(false),
+    },
+    /**
      * Tell the friends list what this player is doing. With `lobbyId` set,
      * friends get a working Join Game button (Steam relaunches the game with
      * `+connect_lobby <id>`) and party members show grouped. Call it again with

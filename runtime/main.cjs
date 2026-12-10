@@ -470,6 +470,7 @@ function startSteamPumps() {
     steamPumpTimer = setInterval(() => {
         if (!steam) return;
         try { steam.runCallbacks(); } catch { /* ignore */ }
+        pollSteamInput();
         try { steam.networkingSockets?.runCallbacks?.(); } catch { /* ignore */ }
 
         // Lobby member join/leave (ffi-node has no LobbyChatUpdate push callback)
@@ -1088,6 +1089,132 @@ ipcMain.handle('steam:showFloatingKeyboard', (e, rect, multiline) => {
 ipcMain.handle('steam:dismissFloatingKeyboard', () => {
     if (!steam) return false;
     try { return !!steam.utils.dismissFloatingGamepadTextInput(); } catch { return false; }
+});
+
+// ── Steam Input API (actions instead of buttons) ──────────────────────────────
+//
+// The page hands over its action manifest (the game_actions .vdf text) and the names of its
+// action set and actions; from then on Steam reads every controller it handles (Steam
+// Controller, Deck, opted-in pads) through the bindings made for those actions, trackpads and
+// gyro included. The pump reads them every tick: buttons are pressed when any controller has
+// them pressed, sticks take the furthest pushed, mouse-like actions (a trackpad as mouse) add up
+// their movement until the page polls.
+
+/** { setName, set, digital: Map<name, handle>, analog: Map<name, handle>, state } once initialised */
+let steamInput = null;
+
+function steamInputHandles() {
+    const si = steamInput;
+    const input = steam.input;
+    if (!si.set) si.set = input.getActionSetHandle(si.setName) || 0n;
+    for (const [name, handle] of si.digital) if (!handle) si.digital.set(name, input.getDigitalActionHandle(name) || 0n);
+    for (const [name, handle] of si.analog) if (!handle) si.analog.set(name, input.getAnalogActionHandle(name) || 0n);
+}
+
+function pollSteamInput() {
+    if (!steamInput || !steam?.input) return;
+    try {
+        const input = steam.input;
+        input.runFrame();
+        steamInputHandles();
+        const si = steamInput;
+        const controllers = input.getConnectedControllers() || [];
+        si.controllers = controllers;
+        const digital = {};
+        const sticks = {};
+        for (const name of si.digital.keys()) digital[name] = false;
+        for (const handle of controllers) {
+            if (si.set) input.activateActionSet(handle, si.set);
+            for (const [name, action] of si.digital) {
+                if (!action) continue;
+                const d = input.getDigitalActionData(handle, action);
+                if (d?.state) digital[name] = true;
+            }
+            for (const [name, action] of si.analog) {
+                if (!action) continue;
+                const a = input.getAnalogActionData(handle, action);
+                if (!a || !a.active) continue;
+                // 4 absolute mouse, 5 relative mouse, 9 scroll wheel: movement since the last read
+                if (a.mode === 4 || a.mode === 5 || a.mode === 9) {
+                    const acc = si.deltas[name] || (si.deltas[name] = { x: 0, y: 0 });
+                    acc.x += a.x;
+                    acc.y += a.y;
+                } else {
+                    const s = sticks[name];
+                    if (!s || Math.hypot(a.x, a.y) > Math.hypot(s.x, s.y)) sticks[name] = { x: a.x, y: a.y };
+                }
+            }
+        }
+        si.digitalNow = digital;
+        si.sticksNow = sticks;
+    } catch (err) {
+        if (!steamInput.warned) console.warn('[Steam] input poll failed:', err.message);
+        steamInput.warned = true;
+    }
+}
+
+// opts: { manifest: string (vdf text), actionSet: string, digital: string[], analog: string[] }
+ipcMain.handle('steam:inputInit', (_e, opts) => {
+    if (!steam?.input || !opts?.manifest) return false;
+    try {
+        if (!steamInput) {
+            if (!steam.input.init(true)) return false;
+        }
+        const appId = Number(steam.utils?.getAppID?.() ?? 0) || 0;
+        const dir = path.join(app.getPath('userData'), 'steam_input');
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `game_actions_${appId}.vdf`);
+        fs.writeFileSync(file, opts.manifest);
+        const ok = steam.input.setInputActionManifestFilePath(file);
+        steamInput = {
+            setName: String(opts.actionSet || ''),
+            set: 0n,
+            digital: new Map((opts.digital || []).map((n) => [String(n), 0n])),
+            analog: new Map((opts.analog || []).map((n) => [String(n), 0n])),
+            deltas: {},
+            digitalNow: {},
+            sticksNow: {},
+            controllers: [],
+            warned: false,
+        };
+        if (!ok) console.warn('[Steam] input: the action manifest was not taken:', file);
+        return true;
+    } catch (err) {
+        console.warn('[Steam] inputInit failed:', err.message);
+        return false;
+    }
+});
+
+// the state since the last poll: { controllers, digital: {name: bool}, analog: {name: {x, y}},
+// deltas: {name: {x, y}} } — null before inputInit
+ipcMain.handle('steam:inputPoll', () => {
+    if (!steamInput) return null;
+    const out = {
+        controllers: steamInput.controllers.length,
+        digital: steamInput.digitalNow,
+        analog: steamInput.sticksNow,
+        deltas: steamInput.deltas,
+    };
+    steamInput.deltas = {};
+    return out;
+});
+
+// a short haptic tick on every controller: side 'left' | 'right' | 'both', intensity 0…1
+ipcMain.handle('steam:inputHaptic', (_e, side, intensity) => {
+    if (!steamInput || !steam?.input) return;
+    const location = side === 'left' ? 1 : side === 'right' ? 2 : 3;
+    const amount = Math.max(0, Math.min(255, Math.round((Number(intensity) || 0) * 255)));
+    try {
+        for (const handle of steamInput.controllers) steam.input.triggerSimpleHapticEvent(handle, location, amount, 0, 0, 0);
+    } catch { /* not every controller has haptics */ }
+});
+
+// Steam's binding panel for the first controller (the in-game way to the bindings)
+ipcMain.handle('steam:inputBindingPanel', () => {
+    if (!steamInput || !steam?.input) return false;
+    const handle = steamInput.controllers[0];
+    if (!handle) return false;
+    try { return !!steam.input.showBindingPanel(handle); } catch { return false; }
 });
 
 ipcMain.handle('steam:isSteamDeck', () => {
