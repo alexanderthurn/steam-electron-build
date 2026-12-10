@@ -399,6 +399,17 @@ With `crashReportUrl` set, the runtime also POSTs a JSON report there:
 
 A start sends at most 5 reports. A report never blocks or breaks the game.
 
+## Controllers (Steam Input)
+
+The game reads pads through the browser Gamepad API; Steam Input translates any controller
+(trackpads included) by the layout set for the game in Steam. From the page:
+
+- `steam.openControllerConfig()` opens Steam's configurator for the game (pick the official or a
+  community layout, swap trackpads, rebind).
+- `steam.showFloatingKeyboard(rect, multiline?)` shows Steam's on-screen keyboard over a text
+  field (`rect` = its `getBoundingClientRect()`); false where Steam won't show one.
+- `steam.isSteamDeck()`, `steam.isBigPicture()`.
+
 ## Steam Deck notes
 
 The Linux build runs inside the Steam Linux Runtime. The runtime applies the required Electron switches (`no-sandbox`, `no-zygote`, `in-process-gpu`, `disable-dev-shm-usage`) and prepends the bundled `libsteam_api.so` to `LD_LIBRARY_PATH` before `steamworks.js` loads. These look arbitrary but each one fixes a real Steam Deck failure — they're the main reason this package exists.

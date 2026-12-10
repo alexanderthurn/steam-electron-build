@@ -31,6 +31,13 @@ export const steam = {
     setStat:            (name, value) => window.steam?.setStat(name, value) ?? Promise.resolve(),
     activateOverlay:    (dialog) => window.steam?.activateOverlay(dialog) ?? Promise.resolve(),
     openStore:          () => window.steam?.openStore() ?? Promise.resolve(),
+    /** Steam's on-screen keyboard over a text field (its rect in CSS px); false when Steam won't show one */
+    showFloatingKeyboard: (rect, multiline) => window.steam?.showFloatingKeyboard?.(rect, multiline) ?? Promise.resolve(false),
+    dismissFloatingKeyboard: () => window.steam?.dismissFloatingKeyboard?.() ?? Promise.resolve(false),
+    isSteamDeck:        () => window.steam?.isSteamDeck?.() ?? Promise.resolve(false),
+    isBigPicture:       () => window.steam?.isBigPicture?.() ?? Promise.resolve(false),
+    /** Steam's controller configurator for this game; false outside Steam */
+    openControllerConfig: () => window.steam?.openControllerConfig?.() ?? Promise.resolve(false),
     /**
      * Tell the friends list what this player is doing. With `lobbyId` set,
      * friends get a working Join Game button (Steam relaunches the game with

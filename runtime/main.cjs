@@ -1063,6 +1063,55 @@ ipcMain.handle('steam:openStore', () => {
     }
 });
 
+// ── IPC: controller (Steam Input) ─────────────────────────────────────────────
+
+// Steam's on-screen keyboard over a text field (rect in CSS pixels of the page; Steam wants
+// window pixels). Works where Steam shows it: Big Picture, the Deck, a controller in use.
+// False when Steam isn't there or wouldn't show one.
+ipcMain.handle('steam:showFloatingKeyboard', (e, rect, multiline) => {
+    if (!steam) return false;
+    try {
+        const zoom = e.sender.getZoomFactor?.() ?? 1;
+        const display = mainWin && !mainWin.isDestroyed() ? screen.getDisplayMatching(mainWin.getBounds()) : screen.getPrimaryDisplay();
+        const k = zoom * (display?.scaleFactor || 1);
+        const r = rect || { x: 0, y: 0, width: 0, height: 0 };
+        return !!steam.utils.showFloatingGamepadTextInput(
+            multiline ? 1 : 0,
+            Math.round(r.x * k), Math.round(r.y * k), Math.round(r.width * k), Math.round(r.height * k),
+        );
+    } catch (err) {
+        console.warn('[Steam] showFloatingKeyboard failed:', err.message);
+        return false;
+    }
+});
+
+ipcMain.handle('steam:dismissFloatingKeyboard', () => {
+    if (!steam) return false;
+    try { return !!steam.utils.dismissFloatingGamepadTextInput(); } catch { return false; }
+});
+
+ipcMain.handle('steam:isSteamDeck', () => {
+    try { return !!steam?.utils?.isSteamRunningOnSteamDeck?.(); } catch { return false; }
+});
+
+ipcMain.handle('steam:isBigPicture', () => {
+    try { return !!steam?.utils?.isSteamInBigPictureMode?.(); } catch { return false; }
+});
+
+// Steam's controller configurator for this game (layouts, official and community ones)
+ipcMain.handle('steam:openControllerConfig', () => {
+    if (!steam) return false;
+    try {
+        const appId = steam.utils.getAppID();
+        if (!appId) return false;
+        shell.openExternal(`steam://controllerconfig/${appId}`);
+        return true;
+    } catch (err) {
+        console.warn('[Steam] openControllerConfig failed:', err.message);
+        return false;
+    }
+});
+
 ipcMain.handle('steam:unlockAchievement', async (_e, id) => {
     if (!steam) return;
     await steam.achievements.unlockAchievement(id);
