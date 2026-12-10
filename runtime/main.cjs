@@ -1164,16 +1164,19 @@ function pollSteamInput() {
     }
 }
 
-/** steam_input/action_manifest.vdf at the depot root (beside Melodan.app on macOS, beside the
+/** steam_input/action_manifest.txt (or .vdf) at the depot root (beside Melodan.app on macOS, beside the
  *  executable elsewhere) or, unpackaged, in the project folder — null when there is none */
 function shippedInputManifest() {
     const exeDir = path.dirname(process.execPath);
     const roots = app.isPackaged
         ? [process.platform === 'darwin' ? path.resolve(exeDir, '..', '..', '..') : exeDir]
         : [process.cwd()];
+    // .txt first: game-ci's Steam upload (CLI <= v0.1.77) drops every *.vdf from the depots
     for (const root of roots) {
-        const file = path.join(root, 'steam_input', 'action_manifest.vdf');
-        if (fs.existsSync(file)) return file;
+        for (const name of ['action_manifest.txt', 'action_manifest.vdf']) {
+            const file = path.join(root, 'steam_input', name);
+            if (fs.existsSync(file)) return file;
+        }
     }
     return null;
 }

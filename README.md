@@ -434,9 +434,9 @@ The controller does nothing for the game until a binding for those actions exist
 Steam's configurator and published as the game's official configuration).
 
 Ship the manifest with the game: `"steamInputDir": "steam_input"` in `steamElectronBuild` copies that
-folder (the `action_manifest.vdf` with root `"Action Manifest"`, plus exported binding configs it
+folder (the `action_manifest.txt` with root `"Action Manifest"`, plus exported binding configs it
 lists under `"configurations"`) to the depot root; in Steamworks → Steam Input choose *Custom
-Configuration* and enter `steam_input/action_manifest.vdf`. While developing, a hand-written
+Configuration* and enter `steam_input/action_manifest.txt`. Name the files `.txt`, not `.vdf`: game-ci's Steam upload (CLI <= v0.1.77) drops every `*.vdf` from the depots (the runtime still finds an `action_manifest.vdf`). While developing, a hand-written
 `game_actions_<appid>.vdf` (root `"In Game Actions"`) in Steam's `controller_config` folder makes the
 configurator show the actions.
 
