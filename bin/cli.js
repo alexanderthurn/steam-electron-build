@@ -60,6 +60,9 @@ function loadConfig() {
         // Off by default: universal roughly doubles mac depot size and build
         // time, and only matters once Intel Macs are worth supporting.
         macUniversal: c.macUniversal === true,
+        // Opt-in: a folder (Steam Input action manifest + binding configs) copied to the depot
+        // root, e.g. "steam_input" → Steamworks Custom Configuration: steam_input/action_manifest.vdf
+        steamInputDir: c.steamInputDir ? path.join(PROJECT, c.steamInputDir) : null,
     };
 }
 
@@ -278,6 +281,10 @@ async function build(cfg, platform) {
     });
 
     flatten(out, cfg, platform);
+    if (cfg.steamInputDir) {
+        if (!fs.existsSync(cfg.steamInputDir)) fail(`steamInputDir not found: ${cfg.steamInputDir}`);
+        fs.cpSync(cfg.steamInputDir, path.join(out, path.basename(cfg.steamInputDir)), { recursive: true });
+    }
     console.log(`steam-electron-build: depot-ready build in dist-electron/${platform}/`);
 }
 

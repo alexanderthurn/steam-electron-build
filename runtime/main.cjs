@@ -852,6 +852,10 @@ app.whenReady().then(() => {
     loadExtend();
     createWindow();
 });
+// Once Electron has quit (will-quit ran: logs written, session closed) end the process at once.
+// Chromium's gamepad thread can hang in macOS's IOServiceOpen on a virtual game controller
+// (Steam Input's, seen 2026-12) and the teardown joins that thread — the app never exits.
+app.on('quit', () => process.exit(0));
 app.on('window-all-closed', () => {
     void lan.stopHost();
     if (steamPumpTimer) clearInterval(steamPumpTimer);
@@ -1120,6 +1124,13 @@ function pollSteamInput() {
         const si = steamInput;
         const controllers = input.getConnectedControllers() || [];
         si.controllers = controllers;
+        // one line whenever what Steam reports changes: the set + action handles and controllers
+        const diag = `set ${si.set} · actions ${[...si.digital.values(), ...si.analog.values()].filter(Boolean).length}`
+            + `/${si.digital.size + si.analog.size} · controllers ${controllers.length}`;
+        if (diag !== si.diag) {
+            si.diag = diag;
+            console.log('[Steam] input:', diag);
+        }
         const digital = {};
         const sticks = {};
         for (const name of si.digital.keys()) digital[name] = false;
@@ -1153,19 +1164,42 @@ function pollSteamInput() {
     }
 }
 
+/** steam_input/action_manifest.vdf at the depot root (beside Melodan.app on macOS, beside the
+ *  executable elsewhere) or, unpackaged, in the project folder — null when there is none */
+function shippedInputManifest() {
+    const exeDir = path.dirname(process.execPath);
+    const roots = app.isPackaged
+        ? [process.platform === 'darwin' ? path.resolve(exeDir, '..', '..', '..') : exeDir]
+        : [process.cwd()];
+    for (const root of roots) {
+        const file = path.join(root, 'steam_input', 'action_manifest.vdf');
+        if (fs.existsSync(file)) return file;
+    }
+    return null;
+}
+
 // opts: { manifest: string (vdf text), actionSet: string, digital: string[], analog: string[] }
 ipcMain.handle('steam:inputInit', (_e, opts) => {
     if (!steam?.input || !opts?.manifest) return false;
     try {
+        // a shipped manifest (steam_input/action_manifest.vdf at the depot root, or in the project
+        // while developing) wins: its binding configs sit beside it, under paths relative to it
+        let file = shippedInputManifest();
+        if (!file) {
+            const appId = Number(steam.utils?.getAppID?.() ?? 0) || 0;
+            const dir = path.join(app.getPath('userData'), 'steam_input');
+            fs.mkdirSync(dir, { recursive: true });
+            file = path.join(dir, `game_actions_${appId}.vdf`);
+            fs.writeFileSync(file, opts.manifest);
+        }
+        // the manifest goes in before Init as well, so Steam Input starts with the actions known
+        let early = false;
         if (!steamInput) {
+            try { early = !!steam.input.setInputActionManifestFilePath(file); } catch { /* needs Init */ }
             if (!steam.input.init(true)) return false;
         }
-        const appId = Number(steam.utils?.getAppID?.() ?? 0) || 0;
-        const dir = path.join(app.getPath('userData'), 'steam_input');
-        fs.mkdirSync(dir, { recursive: true });
-        const file = path.join(dir, `game_actions_${appId}.vdf`);
-        fs.writeFileSync(file, opts.manifest);
-        const ok = steam.input.setInputActionManifestFilePath(file);
+        const ok = steam.input.setInputActionManifestFilePath(file) || early;
+        console.log('[Steam] input: manifest before Init', early ? 'taken' : 'not taken');
         steamInput = {
             setName: String(opts.actionSet || ''),
             set: 0n,
@@ -1178,6 +1212,7 @@ ipcMain.handle('steam:inputInit', (_e, opts) => {
             warned: false,
         };
         if (!ok) console.warn('[Steam] input: the action manifest was not taken:', file);
+        else console.log('[Steam] input: action manifest set:', file);
         return true;
     } catch (err) {
         console.warn('[Steam] inputInit failed:', err.message);

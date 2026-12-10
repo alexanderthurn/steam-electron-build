@@ -433,6 +433,13 @@ steam.input.bindingPanel();         // Steam's bindings overlay
 The controller does nothing for the game until a binding for those actions exists (made in
 Steam's configurator and published as the game's official configuration).
 
+Ship the manifest with the game: `"steamInputDir": "steam_input"` in `steamElectronBuild` copies that
+folder (the `action_manifest.vdf` with root `"Action Manifest"`, plus exported binding configs it
+lists under `"configurations"`) to the depot root; in Steamworks → Steam Input choose *Custom
+Configuration* and enter `steam_input/action_manifest.vdf`. While developing, a hand-written
+`game_actions_<appid>.vdf` (root `"In Game Actions"`) in Steam's `controller_config` folder makes the
+configurator show the actions.
+
 ## Steam Deck notes
 
 The Linux build runs inside the Steam Linux Runtime. The runtime applies the required Electron switches (`no-sandbox`, `no-zygote`, `in-process-gpu`, `disable-dev-shm-usage`) and prepends the bundled `libsteam_api.so` to `LD_LIBRARY_PATH` before `steamworks.js` loads. These look arbitrary but each one fixes a real Steam Deck failure — they're the main reason this package exists.
